@@ -1,0 +1,7 @@
+import type{BudgetConfig,CostRecord,BudgetStatus}from"./types.js";
+export class BudgetTracker{private configs=new Map<string,BudgetConfig>();private records:CostRecord[]=[];
+ setBudget(config:BudgetConfig){this.configs.set(config.agentId,config);}
+ record(agentId:string,cost:number,model:string){this.records.push({agentId,cost,timestamp:Date.now(),model});}
+ status(agentId:string):BudgetStatus{const cfg=this.configs.get(agentId);const mb=cfg?.monthlyBudget??Infinity;const alertAt=cfg?.alertThreshold??0.8;const blockAt=cfg?.blockThreshold??1.0;const now=Date.now();const ms=now-30*86400000;const mr=this.records.filter(r=>r.agentId===agentId&&r.timestamp>=ms);const spent=mr.reduce((s,r)=>s+r.cost,0);const pu=mb>0?spent/mb:0;const blocked=pu>=blockAt;let anomaly=false;let ar="";if(mr.length>=3){const avg=spent/mr.length;const ra=mr.slice(-3).reduce((s,r)=>s+r.cost,0)/Math.min(3,mr.slice(-3).length);if(ra>avg*1.25&&ra>.01){anomaly=true;ar=`Recent avg $${ra.toFixed(4)} > 1.25x baseline $${avg.toFixed(4)}`;}}return{agentId,spentThisMonth:Math.round(spent*1e6)/1e6,monthlyBudget:mb,remaining:Math.round((mb-spent)*1e6)/1e6,percentUsed:Math.round(pu*1e4)/1e4,anomaly,anomalyReason:ar,blocked};}
+ allStatuses():BudgetStatus[]{const agents=new Set([...this.configs.keys(),...this.records.map(r=>r.agentId)]);return[...agents].map(a=>this.status(a));}
+ recordCount():number{return this.records.length;}}
